@@ -1,0 +1,16 @@
+name: dna-regulatory-cnn
+channels:
+  - conda-forge
+  - pytorch
+dependencies:
+  - python=3.11
+  - pytorch
+  - numpy
+  - pandas
+  - scikit-learn
+  - matplotlib
+  - jupyterlab
+  - pip
+  - pip:
+      - genomic-benchmarks
+      - logomaker
