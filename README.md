@@ -28,6 +28,8 @@ Evaluation is AUROC on a test set touched once, after all architecture and early
 
 - Saliency maps: gradient of the output with respect to each input base, for correctly and incorrectly classified sequences.
 - First-layer filters converted to position weight matrices and matched against JASPAR CORE vertebrates using Tomtom (MEME Suite). Significant matches, if any, are reported with their q-values.
+- The TATA-binding protein motif (JASPAR MA0108) is checked explicitly among those matches. The training set is non-TATA promoters by annotation, so a TATA-like filter appearing here would be a finding rather than an artefact of the labels.
+- Which motifs the network recovers is the input to a separate question: whether those same sequence features track inter-individual variability in expression, measured per gene across donors in GTEx. That analysis is not in this repository; this one establishes which motifs the model relies on.
 
 ## Status
 
