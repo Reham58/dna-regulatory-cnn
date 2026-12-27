@@ -10,9 +10,25 @@ Promoters are GC-rich, so a model that counts nucleotides will already do reason
 
 ## Data
 
-`human_nontata_promoters` from https://github.com/ML-Bioinfo-CEITEC/genomic_benchmarks
+`human_nontata_promoters` from [genomic_benchmarks](https://github.com/ML-Bioinfo-CEITEC/genomic_benchmarks), version 0.
 
-Non-TATA promoters are deliberately the harder set: with TATA-box promoters a model can learn one obvious motif and stop. Sequence counts, lengths and class balance are reported in the first notebook.
+Non-TATA promoters are deliberately the harder set: with TATA-box promoters a model can learn one obvious motif and stop.
+
+| | Train | Test | Total |
+| --- | --- | --- | --- |
+| Promoter (label 0) | 14,742 | 4,915 | 19,657 |
+| Non-promoter (label 1) | 12,355 | 4,119 | 16,474 |
+| **Total** | **27,097** | **9,034** | **36,131** |
+
+All sequences are 251 bp, so no padding or truncation is needed.
+
+**Label 0 is the promoter class.** This is the reverse of the usual convention, where 0 is the negative class, and it is worth stating because getting it backwards inverts everything downstream: AUROC reads as 1 - AUC, attribution points at the wrong class, and the motif analysis would credit promoter features to the background. It was confirmed against `genomic_benchmarks.data_check.info`, which reports 14,742 positives in train against the 14,742 label-0 sequences counted here.
+
+**The classes are mildly imbalanced, 54.4% promoter to 45.6%, identically in both splits.** A model that always answers "promoter" therefore scores 54.4% accuracy, which is the floor any accuracy figure must be read against, and the reason results here are reported as AUROC.
+
+**The file is ordered by class** - every promoter first, the first non-promoter at index 14,742. Any split that does not shuffle will train and test on different classes. `StratifiedKFold(shuffle=True)` is load-bearing here, not boilerplate.
+
+**Mean GC content is 0.623 in promoters against 0.483 in non-promoters**, from a random sample of 1,500 of each (seed 0), measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
 
 ## Method
 
