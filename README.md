@@ -40,6 +40,20 @@ Three models, in increasing complexity, each compared on the same held-out test 
 
 Evaluation is AUROC on a test set touched once, after all architecture and early-stopping decisions were made on a separate validation split.
 
+## Results
+
+| Model | AUROC | How measured |
+| --- | --- | --- |
+| 4-mer counts + logistic regression | **0.899 +/- 0.002** | 5-fold stratified CV on the training split |
+| CNN | - | not yet trained |
+| Fine-tuned DNA language model | - | not yet trained |
+
+Fold scores: 0.896, 0.900, 0.898, 0.899, 0.902. `StratifiedKFold(5, shuffle=True, random_state=0)`, with `StandardScaler` inside the pipeline so that each fold's scaling is fitted on its training portion only and never on the data it is scored against.
+
+**The test split has not been touched.** This figure is cross-validated within the training data; the 9,034 test sequences are reserved for a single evaluation once all architecture and early-stopping decisions are made.
+
+**0.899 is a high bar, and that is the finding.** Close to 90% separability is available from base composition alone, with every trace of positional information discarded: the model knows how often each 4-mer occurs and nothing whatever about where it occurs. Any claim that the CNN has learned motif structure has to be measured against 0.899 rather than against chance, and a CNN that lands at 0.90 has demonstrated nothing a counting table could not do.
+
 ## Interpretation
 
 - Saliency maps: gradient of the output with respect to each input base, for correctly and incorrectly classified sequences.
