@@ -61,6 +61,70 @@ Fold scores: 0.896, 0.900, 0.898, 0.899, 0.902. `StratifiedKFold(5, shuffle=True
 - The TATA-binding protein motif (JASPAR MA0108) is checked explicitly among those matches. The training set is non-TATA promoters by annotation, so a TATA-like filter appearing here would be a finding rather than an artefact of the labels.
 - Which motifs the network recovers is the input to a separate question: whether those same sequence features track inter-individual variability in expression, measured per gene across donors in GTEx. That analysis is not in this repository; this one establishes which motifs the model relies on.
 
+## Expression variability and the TATA box
+
+A pilot analysis carried out alongside this project, and the preliminary work behind my doctoral proposal. Notebook: `notebooks/variability_and_tata.ipynb`. Figure: `figures/mean_variance.png`.
+
+### Background
+
+Einarsson et al. (2022, eLife 11:e80943) showed that promoter sequence and architecture largely determine expression variability across individuals, using CAGE across 108 lymphoblastoid cell lines from two African populations. TATA-box presence is among the promoter features long associated with high expression variability. The TATA box is also a standard component of strong synthetic promoters - so if both hold, engineering promoters for potency may also be selecting for inconsistency between individuals.
+
+This tests the first half of that question in an independent setting: a different assay (bulk RNA-seq rather than CAGE), a different tissue, a different population, and eight times the donors. It is not a replication.
+
+### Method
+
+GTEx v8, Muscle - Skeletal, **803 donors**, 56,200 genes.
+
+Genes with mean log2(TPM+1) above 1 were retained (13,032). Per-gene variance across donors was corrected for the mean-variance trend by subtracting a running median fitted over 50 equal-count expression bins. The 500 most and 500 least variable autosomal genes by this residual were taken, and 1,000 bp upstream to 500 bp downstream of each transcription start site was extracted from GRCh38, reverse-complemented for genes on the minus strand. Promoters were scanned for the TATAWAWR consensus at -40 to -20 relative to the TSS. Annotation: Ensembl 88, equivalent to GENCODE v26.
+
+### The mean-variance trap
+
+Variance depends on expression level: a gene expressed near zero cannot vary much. Across all 54,038 expressed genes, mean and log-variance correlate at **Spearman rho 0.960** - ranking genes by variance is very nearly the same operation as ranking them by expression. After the `mean > 1` filter this falls to **0.067**. Without the filter the analysis would measure expression level, not variability.
+
+### Reproducibility
+
+Donors were split into two random halves of 401 and 402, the residual variability ranking recomputed independently in each, and the two compared: **Spearman rho = 0.984** across 12,988 shared genes. The ranking is a property of the genes rather than of which donors were sampled.
+
+This does not establish robustness to anything the two halves share - the same tissue, study and sequencing pipeline, and the same technical covariates. That would need an independent cohort.
+
+### Result
+
+| | TATA | no TATA | % with TATA |
+| --- | --- | --- | --- |
+| High variability | 22 | 478 | 4.4% |
+| Low variability | 2 | 498 | 0.4% |
+
+**Odds ratio 11.5, Fisher exact p = 3.0e-05, 95% CI 2.8 to 100.9.** A permutation test over 10,000 label shuffles never reproduced the observed 4.0 percentage-point difference (p < 1e-4).
+
+The interval is wide because the counts are small. The defensible claim is a **threefold or greater** enrichment, not elevenfold.
+
+A TATAWAWR match occurs in 28 bases of random sequence about 0.26% of the time. Low-variability promoters sit at 0.4%, indistinguishable from chance; high-variability promoters carry roughly seventeen times that.
+
+### The enrichment is positional
+
+A functional TATA box sits 25 to 35 bases upstream of the TSS. Repeating the scan at other offsets:
+
+| Window relative to TSS | High | Low |
+| --- | --- | --- |
+| **-40 to -20** | **22** | **2** |
+| -200 to -180 | 4 | 1 |
+| -400 to -380 | 3 | 0 |
+| +200 to +220 | 1 | 1 |
+
+The signal is concentrated where a functional TATA box belongs and falls to background elsewhere. A general difference in sequence composition between the two gene sets would have appeared in every window; it does not.
+
+The scan was first validated on synthetic promoters with a planted effect (40% against 15%), recovering an odds ratio of 4.81 - a method that cannot find a planted signal is not evidence of anything when it finds none.
+
+### Limitations, stated plainly
+
+**Donor state at death.** The most variable genes are dominated by acute-phase and inflammatory genes (SAA1, SAA2, SLPI, MMP3), muscle fibre-type genes (ACTN3, MYL3, CSRP3) and stress-response genes (ANKRD1, CHAC1, PDK4). A substantial part of the measured variability plausibly reflects circumstances of death and ischaemic time rather than stable regulatory differences between individuals. GTEx records both, and incorporating them is the obvious next step.
+
+**Sex chromosomes were excluded** from the extremes. Before that, the most variable gene was RPS4Y1 on chromosome Y, whose variance is entirely donor sex.
+
+**Copy number was not controlled.** GSTM1, third in the high-variability list, has a common whole-gene deletion; its variability is copy number rather than promoter activity.
+
+**One tissue, one cohort, one consensus definition.** The TATAWAWR pattern and the -40 to -20 window are conventional choices, and the result has not been tested against alternatives.
+
 ## Status
 
 - [x] Repository, dataset characterisation, k-mer baseline
