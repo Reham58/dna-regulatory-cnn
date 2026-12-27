@@ -1,6 +1,6 @@
 # dna-regulatory-cnn
 
-A 1D convolutional network that classifies promoter sequences from raw DNA, benchmarked against a k-mer baseline, with its learned filters matched against real transcription factor motifs.
+Building a 1D convolutional network to classify promoter sequences from raw DNA, benchmarked against a k-mer baseline, with its learned filters matched against real transcription factor motifs. The k-mer baseline and a GTEx expression-variability pilot are complete; the network is not yet trained.
 
 ## The question
 
@@ -32,6 +32,8 @@ All sequences are 251 bp, so no padding or truncation is needed.
 
 ## Method
 
+*The design in full. The Status list below records what is built: the k-mer baseline and the variability pilot are done, the network is not.*
+
 Three models, in increasing complexity, each compared on the same held-out test set:
 
 1. **Baseline** - overlapping 4-mer counts (256 features) into logistic regression. The k-mer counter is from https://github.com/Reham58/bioseq-toolkit
@@ -59,7 +61,7 @@ Fold scores: 0.896, 0.900, 0.898, 0.899, 0.902. `StratifiedKFold(5, shuffle=True
 - Saliency maps: gradient of the output with respect to each input base, for correctly and incorrectly classified sequences.
 - First-layer filters converted to position weight matrices and matched against JASPAR CORE vertebrates using Tomtom (MEME Suite). Significant matches, if any, are reported with their q-values.
 - The TATA-binding protein motif (JASPAR MA0108) is checked explicitly among those matches. The training set is non-TATA promoters by annotation, so a TATA-like filter appearing here would be a finding rather than an artefact of the labels.
-- Which motifs the network recovers is the input to a separate question: whether those same sequence features track inter-individual variability in expression, measured per gene across donors in GTEx. That analysis is not in this repository; this one establishes which motifs the model relies on.
+- Which motifs the network recovers is the input to a separate question: whether those same sequence features track inter-individual variability in expression, measured per gene across donors in GTEx. That question is begun in the pilot below, using a known motif (the TATA box) rather than motifs derived from this model; this repository's main line establishes which motifs the model relies on.
 
 ## Expression variability and the TATA box
 
@@ -67,9 +69,9 @@ A pilot analysis carried out alongside this project, and the preliminary work be
 
 ### Background
 
-Einarsson et al. (2022, eLife 11:e80943) showed that promoter sequence and architecture largely determine expression variability across individuals, using CAGE across 108 lymphoblastoid cell lines from two African populations. TATA-box presence is among the promoter features long associated with high expression variability. The TATA box is also a standard component of strong synthetic promoters - so if both hold, engineering promoters for potency may also be selecting for inconsistency between individuals.
+Einarsson et al. (2022, eLife 11:e80943) showed that promoter sequence and architecture largely determine expression variability across individuals, using CAGE across 108 lymphoblastoid cell lines from two African populations. In that study, TATA-box presence (TBP binding sites) was the strongest predictive feature of high promoter variability, with high observed/expected CpG ratio the strongest predictor of low variability. The TATA box is also a standard component of strong synthetic promoters - so if both hold, engineering promoters for potency may also be selecting for inconsistency between individuals.
 
-This tests the first half of that question in an independent setting: a different assay (bulk RNA-seq rather than CAGE), a different tissue, a different population, and eight times the donors. It is not a replication.
+This tests the first half of that question in an independent setting: a different assay (bulk RNA-seq rather than CAGE), a different tissue, a different population, and seven times the donors. It is not a replication.
 
 ### Method
 
@@ -96,7 +98,7 @@ This does not establish robustness to anything the two halves share - the same t
 
 **Odds ratio 11.5, Fisher exact p = 3.0e-05, 95% CI 2.8 to 100.9.** A permutation test over 10,000 label shuffles never reproduced the observed 4.0 percentage-point difference (p < 1e-4).
 
-The interval is wide because the counts are small. The defensible claim is a **threefold or greater** enrichment, not elevenfold.
+The interval is wide because the counts are small. The defensible claim is an enrichment of **at least about 2.8-fold**, the interval's lower bound, not elevenfold.
 
 A TATAWAWR match occurs in 28 bases of random sequence about 0.26% of the time. Low-variability promoters sit at 0.4%, indistinguishable from chance; high-variability promoters carry roughly seventeen times that.
 
@@ -124,6 +126,39 @@ The scan was first validated on synthetic promoters with a planted effect (40% a
 **Copy number was not controlled.** GSTM1, third in the high-variability list, has a common whole-gene deletion; its variability is copy number rather than promoter activity.
 
 **One tissue, one cohort, one consensus definition.** The TATAWAWR pattern and the -40 to -20 window are conventional choices, and the result has not been tested against alternatives.
+
+## How to run it
+
+```bash
+conda env create -f environment.yml
+conda activate dna-regulatory-cnn
+jupyter lab notebooks/
+```
+
+**`baseline.ipynb` is self-contained.** It installs `genomic-benchmarks`, downloads
+the dataset itself, then clones `bioseq-toolkit` into the working directory and puts
+it on `sys.path`. Nothing needs to be fetched by hand.
+
+**`variability_and_tata.ipynb` needs two reference files that are not in this
+repository**, because together they are about 930 MB. Both are Ensembl release 88,
+equivalent to GENCODE v26, which is the annotation GTEx v8 uses: all 13,032
+filtered GTEx gene IDs resolved against it, version suffixes included.
+Put both in `~/Documents/refdata/`, which is the path the notebook expects:
+
+| File | Size on disk | Ensembl FTP directory (release-88) |
+| --- | --- | --- |
+| `Homo_sapiens.GRCh38.88.gtf.gz` | 46,157,774 bytes | `pub/release-88/gtf/homo_sapiens/` |
+| `Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz` | 881,214,344 bytes | `pub/release-88/fasta/homo_sapiens/dna/` |
+
+Check the genome transferred completely before using it - a truncated download
+fails late and confusingly:
+
+```bash
+gzip -t Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz   # silence means intact
+```
+
+The GTEx expression matrix is downloaded by the notebook from its URL and is not
+stored locally.
 
 ## Status
 

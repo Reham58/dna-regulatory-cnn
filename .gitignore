@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Cloned by baseline.ipynb at runtime; never committed
+bioseq-toolkit/
+notebooks/bioseq-toolkit/
