@@ -16,19 +16,19 @@ Non-TATA promoters are deliberately the harder set: with TATA-box promoters a mo
 
 | | Train | Test | Total |
 | --- | --- | --- | --- |
-| Promoter (label 0) | 14,742 | 4,915 | 19,657 |
-| Non-promoter (label 1) | 12,355 | 4,119 | 16,474 |
+| Promoter (label 1) | 14,742 | 4,915 | 19,657 |
+| Non-promoter (label 0) | 12,355 | 4,119 | 16,474 |
 | **Total** | **27,097** | **9,034** | **36,131** |
 
 All sequences are 251 bp, so no padding or truncation is needed.
 
-**Label 0 is the promoter class.** This is the reverse of the usual convention, where 0 is the negative class, and it is worth stating because getting it backwards inverts everything downstream: AUROC reads as 1 - AUC, attribution points at the wrong class, and the motif analysis would credit promoter features to the background. It was confirmed against `genomic_benchmarks.data_check.info`, which reports 14,742 positives in train against the 14,742 label-0 sequences counted here.
+**Label 1 is the promoter class in the data as loaded here - but the mapping is derived, not assumed, and so should yours be.** Two separate downloads of version 0 during this project produced opposite label-to-class mappings, so the integer a class receives is an artefact of how the loader enumerates the class folders and cannot be relied on. Getting it backwards inverts everything downstream: AUROC reads as 1 - AUROC, attribution points at the wrong class, and the motif analysis would credit promoter features to the background, all without raising an error. Matching class counts against `genomic_benchmarks.data_check.info` is not sufficient either - it identifies which class is larger, not which integer names it. What is stable is the biology: these are CpG-island promoters and are GC-rich, so every notebook here identifies the promoter class by measuring GC content at load time and asserting the result before training.
 
 **The classes are mildly imbalanced, 54.4% promoter to 45.6%, identically in both splits.** A model that always answers "promoter" therefore scores 54.4% accuracy, which is the floor any accuracy figure must be read against, and the reason results here are reported as AUROC.
 
-**The file is ordered by class** - every promoter first, the first non-promoter at index 14,742. Any split that does not shuffle will train and test on different classes. `StratifiedKFold(shuffle=True)` is load-bearing here, not boilerplate.
+**The file is ordered by class** - one class in full, then the other, with the switch at index 12,355 in the training split. Any split that does not shuffle will train and test on different classes. `StratifiedKFold(shuffle=True)` is load-bearing here, not boilerplate.
 
-**Mean GC content is 0.623 in promoters against 0.483 in non-promoters**, from a random sample of 1,500 of each (seed 0), measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
+**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, from a random sample of 1,500 of each (seed 0), measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
 
 ## Method
 
