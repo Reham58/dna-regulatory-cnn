@@ -128,6 +128,7 @@ The scan was first validated on synthetic promoters with a planted effect (40% a
 ## Status
 
 - [x] Repository, dataset characterisation, k-mer baseline
+- [x] GTEx expression-variability pilot and the TATA-box test
 - [ ] One-hot encoding and CNN
 - [ ] Saliency and motif matching
 - [ ] Language model comparison
