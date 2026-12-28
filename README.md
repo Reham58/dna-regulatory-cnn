@@ -100,7 +100,7 @@ It does not establish robustness to anything the two halves share - the same tis
 | High variability | 22 | 478 | 4.4% |
 | Low variability | 2 | 498 | 0.4% |
 
-**Odds ratio 11.5, Fisher exact p = 3.0e-05, 95% CI 2.8 to 100.9.** A permutation test over 10,000 label shuffles never reproduced the observed 4.0 percentage-point difference (p < 1e-4).
+**Odds ratio 11.4, Fisher exact p = 3.0e-05, 95% CI 2.8 to 100.9.** The point estimate and the interval both come from the conditional maximum likelihood estimator, `scipy.stats.contingency.odds_ratio`; the sample odds ratio from `fisher_exact` is 11.46, and quoting that figure beside a conditional interval would be mixing two estimators. A permutation test over 10,000 label shuffles never reproduced the observed 4.0 percentage-point difference (p < 1e-4).
 
 The interval is wide because the counts are small, so the defensible claim is an enrichment of **at least about 2.8-fold** - the interval's lower bound - rather than elevenfold.
 
@@ -128,6 +128,8 @@ I validated the scan first on synthetic promoters with a planted effect, 40% aga
 **Sex chromosomes were excluded** from the extremes. Before that, the most variable gene was RPS4Y1 on chromosome Y, whose variance is entirely donor sex.
 
 **Copy number was not controlled.** GSTM1, second in the autosomal high-variability list, has a common whole-gene deletion, so its variability is copy number rather than promoter activity.
+
+**The trend line is clamped at the top of the expression range.** The running median is fitted over quantile bins, and `np.interp` holds the last bin's value for anything above its centre - so the most highly expressed genes, above roughly mean 12, are detrended against that final centre rather than against a fitted local trend. It affects a small number of genes and none of the reported extremes, but it is a real edge in the detrending rather than a clean fit across the whole range.
 
 **One tissue, one cohort, one consensus definition.** TATAWAWR and the -40 to -20 window are conventional choices and I have not tested the result against alternatives.
 
