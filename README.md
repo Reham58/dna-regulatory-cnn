@@ -1,6 +1,6 @@
 # dna-regulatory-cnn
 
-Promoters are GC-rich, so counting nucleotides gets you most of the way: 4-mer counts into logistic regression reach AUROC 0.8984 on held-out sequences, knowing how often each 4-mer occurs and nothing at all about where. What I wanted to know was whether a convolutional network learns anything beyond that composition. It does - 0.9662 on the same sequences - and that gap is what makes the motif analysis worth running.
+Promoters are GC-rich, so counting nucleotides gets you most of the way: 4-mer counts into logistic regression reach AUROC 0.8984 on held-out sequences, knowing how often each 4-mer occurs and nothing at all about where. What I wanted to know was whether a convolutional network learns anything the 4-mer counts miss. It does - 0.9662 on the same sequences - and that gap is what makes the motif analysis worth running.
 
 Saliency, motif matching against JASPAR, and the language model comparison are not built yet.
 
@@ -40,7 +40,11 @@ Validation 0.9658 against test 0.9662 is a difference of 0.0004. Early stopping 
 
 The baseline is confirmed twice over - 0.898 by cross-validation inside train and 0.8984 on the held-out test set. The cross-validated figure is printed to three decimals, so the most that can be said is that the two agree within that precision; quoting a four-decimal difference between them would be reading precision the output does not carry. Fold scores were 0.899, 0.899, 0.898, 0.895, 0.902, with `StandardScaler` inside the pipeline so each fold's scaling is fitted on its own training portion rather than on the data it is scored against.
 
-A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it has learned something positional.
+A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it is using something 4-mer counts do not carry.
+
+**What that something is remains open, and nothing here settles it.** The obvious reading is that the network has learned position - where a motif sits rather than only how often it occurs - but the architecture offers at least two other routes to the same gain. Filters of width 15 span longer words than 4-mers, so the model may simply be counting 6- or 8-mers the baseline never sees. And the non-linearity lets it combine counts multiplicatively, where logistic regression can only add them. Either would beat the baseline without using position at all.
+
+Separating these needs controls I have not run: k-mer baselines at k = 6 and 8 to see how much of the gap longer words alone close, and a position-shuffled control that preserves composition exactly while destroying order. If the CNN's advantage survives the shuffle, it is positional; if it does not, it was composition in a longer window. That test, and the saliency and motif work below, is what would license the word.
 
 ### How the network was trained
 
@@ -157,6 +161,7 @@ The GTEx expression matrix is downloaded by the notebook from its URL rather tha
 - [x] Repository, dataset characterisation, k-mer baseline
 - [x] GTEx expression-variability pilot and the TATA-box test
 - [x] One-hot encoding, the 1D CNN, training, and evaluation against the baseline
+- [ ] k-mer baselines at k = 6 and 8, and a position-shuffled control
 - [ ] Saliency and motif matching
 - [ ] Language model comparison
 - [ ] v1.0
