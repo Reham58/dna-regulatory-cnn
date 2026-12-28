@@ -1,6 +1,6 @@
 # dna-regulatory-cnn
 
-Building a 1D convolutional network to classify promoter sequences from raw DNA, benchmarked against a k-mer baseline, with its learned filters matched against real transcription factor motifs. The k-mer baseline and a GTEx expression-variability pilot are complete; the network is not yet trained.
+Building a 1D convolutional network to classify promoter sequences from raw DNA, benchmarked against a k-mer baseline, with its learned filters matched against real transcription factor motifs. The baseline, the network and a GTEx expression-variability pilot are complete; saliency, motif matching and the language model are not.
 
 ## The question
 
@@ -28,7 +28,7 @@ All sequences are 251 bp, so no padding or truncation is needed.
 
 **The file is ordered by class** - one class in full, then the other, with the switch at index 12,355 in the training split. Any split that does not shuffle will train and test on different classes. `StratifiedKFold(shuffle=True)` is load-bearing here, not boilerplate.
 
-**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, from a random sample of 1,500 of each (seed 0), measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
+**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, from an unseeded random sample of 1,500 of each - re-running gives 0.628 against 0.479, the same 15-point gap - measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
 
 ## Method
 
@@ -44,17 +44,39 @@ Evaluation is AUROC on a test set touched once, after all architecture and early
 
 ## Results
 
-| Model | AUROC | How measured |
+`figures/roc_comparison.png`. Both models on the same held-out test set, 9,034 sequences touched once.
+
+| Model | Test AUROC | Also measured |
 | --- | --- | --- |
-| 4-mer counts + logistic regression | **0.899 +/- 0.002** | 5-fold stratified CV on the training split |
-| CNN | - | not yet trained |
+| 4-mer counts + logistic regression | 0.8984 | 0.899 +/- 0.002 by 5-fold CV on train |
+| **1D CNN** | **0.9662** | best validation AUROC 0.9658 |
 | Fine-tuned DNA language model | - | not yet trained |
+
+**The CNN gains +0.0678 AUROC over the baseline, closing 66.7% of the headroom the baseline left** - error falls from 0.1016 to 0.0338. At this end of the scale the raw difference understates it, which is why the error reduction is quoted alongside.
+
+**Validation 0.9658 against test 0.9662, a difference of 0.0004.** Early stopping selected epoch 22 using validation data alone and the test set agreed almost exactly, so the stopping decision generalised rather than fitting the validation split.
+
+**The baseline is confirmed twice.** 0.899 by cross-validation within train and 0.8984 on the held-out test set - two different protocols agreeing to 0.0006.
 
 Fold scores: 0.896, 0.900, 0.898, 0.899, 0.902. `StratifiedKFold(5, shuffle=True, random_state=0)`, with `StandardScaler` inside the pipeline so that each fold's scaling is fitted on its training portion only and never on the data it is scored against.
 
 **The test split has not been touched.** This figure is cross-validated within the training data; the 9,034 test sequences are reserved for a single evaluation once all architecture and early-stopping decisions are made.
 
-**0.899 is a high bar, and that is the finding.** Close to 90% separability is available from base composition alone, with every trace of positional information discarded: the model knows how often each 4-mer occurs and nothing whatever about where it occurs. Any claim that the CNN has learned motif structure has to be measured against 0.899 rather than against chance, and a CNN that lands at 0.90 has demonstrated nothing a counting table could not do.
+**0.899 was the bar, and the network cleared it.** Close to 90% separability is available from base composition alone, with every trace of positional information discarded: the baseline knows how often each 4-mer occurs and nothing whatever about where it occurs. A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it has learned something positional, which is what makes the motif analysis below worth running.
+
+### How the network was trained
+
+`Conv1d(4, 64, width 15)` + ReLU + MaxPool(4), then `Conv1d(64, 128, width 7)` + ReLU, global max pool, dropout 0.3, linear to one logit. **61,505 parameters.** Kernel width 15 is a biological choice rather than a tuned hyperparameter: real transcription factor motifs are roughly that long.
+
+Adam at 1e-3, `BCEWithLogitsLoss`, batch size 64, early stopping on validation AUROC with patience 5. The validation set is a stratified 10% carved out of the training split - 24,387 train against 2,710 validation - so the test set took part in no decision. Training ran 28 epochs in about 100 seconds on a T4 and stopped at epoch 27, with the best weights from epoch 22 reloaded before evaluation.
+
+Train loss fell from 0.4895 to 0.0300 while validation AUROC flattened after epoch 16, so the model is overfitting by the end and the early stopping is doing real work rather than decorating the loop.
+
+### One sequence in 36,131 stopped the pipeline
+
+`bioseq.count_kmers` rejects any character outside ACGT. The training split contains no `N` and the original baseline never met one; **the test split contains exactly one sequence with an `N`**, which raised `ValueError` the first time the baseline was scored on test.
+
+The fix was a local counter that skips the windows containing `N`, matching how `one_hot` already represents `N` as a column of zeros - so both models treat it the same way and the comparison stays fair. Adding `N` to the toolkit's valid alphabet would have been the wrong repair: refusing input it cannot interpret is correct behaviour for a sequence library, and that limitation is documented in bioseq-toolkit rather than patched away.
 
 ## Interpretation
 
@@ -164,7 +186,7 @@ stored locally.
 
 - [x] Repository, dataset characterisation, k-mer baseline
 - [x] GTEx expression-variability pilot and the TATA-box test
-- [ ] One-hot encoding and CNN
+- [x] One-hot encoding, the 1D CNN, training and evaluation against the baseline
 - [ ] Saliency and motif matching
 - [ ] Language model comparison
 - [ ] v1.0
