@@ -22,7 +22,7 @@ All sequences are 251 bp, so nothing needs padding or truncating.
 
 **The file is ordered by class** - one class in full, then the other, with the switch at index 14,742 of the training split. A split that does not shuffle will train and test on different classes, so `shuffle=True` is load-bearing rather than boilerplate.
 
-**Mean GC content is 0.627 in promoters against 0.480 in non-promoters**, measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit) on a seeded random sample of 1,500 of each, and 0.617 against 0.480 when measured again in `cnn.ipynb`. Either way the gap is around 14 points, and it is the composition signal available to any model - which is why the k-mer baseline rather than chance is the bar the network has to clear.
+**Mean GC content is 0.627 in promoters against 0.480 in non-promoters**, measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit) on a seeded random sample of 1,500 of each, and 0.617 against 0.480 when measured again in `cnn.ipynb`. That is a gap of 14.7 points on the first measurement and 13.7 on the second, and it is the composition signal available to any model - which is why the k-mer baseline rather than chance is the bar the network has to clear.
 
 ## Results
 
@@ -38,7 +38,7 @@ The CNN gains +0.0678 AUROC, which understates it at this end of the scale: erro
 
 Validation 0.9658 against test 0.9662 is a difference of 0.0004. Early stopping chose epoch 22 from validation data alone and the test set agreed almost exactly, so the stopping rule generalised rather than fitting the validation split.
 
-The baseline is confirmed twice over - 0.898 by cross-validation inside train and 0.8984 on the held-out test set, two protocols agreeing to 0.0004. Fold scores were 0.899, 0.899, 0.898, 0.895, 0.902, with `StandardScaler` inside the pipeline so each fold's scaling is fitted on its own training portion rather than on the data it is scored against.
+The baseline is confirmed twice over - 0.898 by cross-validation inside train and 0.8984 on the held-out test set. The cross-validated figure is printed to three decimals, so the most that can be said is that the two agree within that precision; quoting a four-decimal difference between them would be reading precision the output does not carry. Fold scores were 0.899, 0.899, 0.898, 0.895, 0.902, with `StandardScaler` inside the pipeline so each fold's scaling is fitted on its own training portion rather than on the data it is scored against.
 
 A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it has learned something positional.
 
@@ -52,7 +52,7 @@ Train loss fell from 0.4895 to 0.0300 while validation AUROC flattened after epo
 
 ### One sequence in 36,131 stopped the pipeline
 
-`bioseq.count_kmers` rejects anything outside ACGT. The training split contains no `N`, so the baseline never met one; the test split contains exactly one sequence that does, and scoring it raised `ValueError` the first time the baseline touched test data.
+Scoring the baseline on the test set happens in `cnn.ipynb`, not `baseline.ipynb`, and that is where this surfaced. `bioseq.count_kmers` rejects anything outside ACGT. The training split contains no `N`, so the baseline never met one; the test split contains exactly one sequence that does, and scoring it raised `ValueError` the first time the baseline touched test data.
 
 I fixed it with a local counter that skips the windows containing `N`, which matches how `one_hot` already represents `N` as a column of zeros - both models then treat it the same way and the comparison stays fair. Adding `N` to the toolkit's alphabet would have been the wrong repair: refusing input it cannot interpret is correct behaviour for a sequence library, so the limitation is documented in bioseq-toolkit rather than patched away because one pipeline found it inconvenient.
 
@@ -113,7 +113,7 @@ A functional TATA box sits 25 to 35 bases upstream of the TSS. Repeating the sca
 | -400 to -380 | 3 | 0 |
 | +200 to +220 | 1 | 1 |
 
-The signal sits where a functional TATA box belongs and falls to background everywhere else. A general difference in sequence composition between the two gene sets would have shown up in every window, and it does not.
+The signal sits where a functional TATA box belongs. Elsewhere it falls close to background rather than to it: chance is about 1.3 hits per group per window, and the low group matches that in every control while the high group runs two to three times above it upstream - 7 against 1 across the two upstream controls combined. That residual is small beside 22 against 2, but it is not nothing and the table shows it. A general difference in sequence composition between the two gene sets would have shown up in every window, and it does not.
 
 I validated the scan first on synthetic promoters with a planted effect, 40% against 15%, recovering an odds ratio of 4.81 - a method that cannot find a planted signal is not evidence of anything when it finds none.
 
@@ -123,7 +123,7 @@ I validated the scan first on synthetic promoters with a planted effect, 40% aga
 
 **Sex chromosomes were excluded** from the extremes. Before that, the most variable gene was RPS4Y1 on chromosome Y, whose variance is entirely donor sex.
 
-**Copy number was not controlled.** GSTM1, third in the high-variability list, has a common whole-gene deletion, so its variability is copy number rather than promoter activity.
+**Copy number was not controlled.** GSTM1, second in the autosomal high-variability list, has a common whole-gene deletion, so its variability is copy number rather than promoter activity.
 
 **One tissue, one cohort, one consensus definition.** TATAWAWR and the -40 to -20 window are conventional choices and I have not tested the result against alternatives.
 
