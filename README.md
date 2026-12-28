@@ -1,18 +1,12 @@
 # dna-regulatory-cnn
 
-Building a 1D convolutional network to classify promoter sequences from raw DNA, benchmarked against a k-mer baseline, with its learned filters matched against real transcription factor motifs. The baseline, the network and a GTEx expression-variability pilot are complete; saliency, motif matching and the language model are not.
+Promoters are GC-rich, so counting nucleotides gets you most of the way: 4-mer counts into logistic regression reach AUROC 0.8984 on held-out sequences, knowing how often each 4-mer occurs and nothing at all about where. What I wanted to know was whether a convolutional network learns anything beyond that composition. It does - 0.9662 on the same sequences - and that gap is what makes the motif analysis worth running.
 
-## The question
-
-Does a CNN trained on promoter / non-promoter labels learn actual transcription factor binding motifs, or does it only learn base composition?
-
-Promoters are GC-rich, so a model that counts nucleotides will already do reasonably well. The test is whether the CNN beats that, and whether its first-layer filters match known motifs in JASPAR.
+Saliency, motif matching against JASPAR, and the language model comparison are not built yet.
 
 ## Data
 
-`human_nontata_promoters` from [genomic_benchmarks](https://github.com/ML-Bioinfo-CEITEC/genomic_benchmarks), version 0.
-
-Non-TATA promoters are deliberately the harder set: with TATA-box promoters a model can learn one obvious motif and stop.
+`human_nontata_promoters` from [genomic_benchmarks](https://github.com/ML-Bioinfo-CEITEC/genomic_benchmarks), version 0. Non-TATA promoters are the harder set on purpose: give a model TATA-box promoters and it can learn one obvious motif and stop.
 
 | | Train | Test | Total |
 | --- | --- | --- | --- |
@@ -20,31 +14,19 @@ Non-TATA promoters are deliberately the harder set: with TATA-box promoters a mo
 | Non-promoter (label 0) | 12,355 | 4,119 | 16,474 |
 | **Total** | **27,097** | **9,034** | **36,131** |
 
-All sequences are 251 bp, so no padding or truncation is needed.
+All sequences are 251 bp, so nothing needs padding or truncating.
 
-**Label 1 is the promoter class in the data as loaded here - but the mapping is derived, not assumed, and so should yours be.** Two separate downloads of version 0 during this project produced opposite label-to-class mappings, so the integer a class receives is an artefact of how the loader enumerates the class folders and cannot be relied on. Getting it backwards inverts everything downstream: AUROC reads as 1 - AUROC, attribution points at the wrong class, and the motif analysis would credit promoter features to the background, all without raising an error. Matching class counts against `genomic_benchmarks.data_check.info` is not sufficient either - it identifies which class is larger, not which integer names it. What is stable is the biology: these are CpG-island promoters and are GC-rich, so every notebook here identifies the promoter class by measuring GC content at load time and asserting the result before training.
+**Label 1 is the promoter class as the data loads here, but I derive that rather than assume it, and so should anyone using this.** Two separate downloads of version 0 during this project produced opposite label-to-class mappings - the integer a class receives is an artefact of how the loader enumerates the class folders. Getting it backwards inverts everything downstream: AUROC reads as 1 - AUROC, attribution points at the wrong class, and the motif analysis credits promoter features to the background, none of it raising an error. Matching class counts against `genomic_benchmarks.data_check.info` does not settle it either, because that identifies which class is larger rather than which integer names it. What is stable is the biology: these are CpG-island promoters and they are GC-rich, so every notebook here measures GC content at load time and asserts the result before anything trains.
 
-**The classes are mildly imbalanced, 54.4% promoter to 45.6%, identically in both splits.** A model that always answers "promoter" therefore scores 54.4% accuracy, which is the floor any accuracy figure must be read against, and the reason results here are reported as AUROC.
+**The classes are mildly imbalanced, 54.4% promoter to 45.6%, identically in both splits.** A model that always answers "promoter" scores 54.4% accuracy, which is the floor any accuracy figure has to be read against and the reason everything here is reported as AUROC.
 
-**The file is ordered by class** - one class in full, then the other, with the switch at index 12,355 in the training split. Any split that does not shuffle will train and test on different classes. `StratifiedKFold(shuffle=True)` is load-bearing here, not boilerplate.
+**The file is ordered by class** - one class in full, then the other, with the switch at index 12,355 of the training split. A split that does not shuffle will train and test on different classes, so `shuffle=True` is load-bearing rather than boilerplate.
 
-**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, from an unseeded random sample of 1,500 of each - re-running gives 0.628 against 0.479, the same 15-point gap - measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit). That 14-point gap is the composition signal available to any model, and it is the reason the k-mer baseline below is the bar the network has to clear: beating 50% here is trivial, beating counted k-mers is not.
-
-## Method
-
-*The design in full. The Status list below records what is built: the k-mer baseline and the variability pilot are done, the network is not.*
-
-Three models, in increasing complexity, each compared on the same held-out test set:
-
-1. **Baseline** - overlapping 4-mer counts (256 features) into logistic regression. The k-mer counter is from https://github.com/Reham58/bioseq-toolkit
-2. **CNN** - one-hot encoding to four channels, then `Conv1d(4 -> 64, width 15)` + ReLU + MaxPool + `Conv1d(64 -> 128, width 7)` + ReLU + global max pool + dropout + linear. Filter width 15 is chosen to match the length of real transcription factor motifs.
-3. **Fine-tuned DNA language model** - a pretrained nucleotide transformer adapted to the same task.
-
-Evaluation is AUROC on a test set touched once, after all architecture and early-stopping decisions were made on a separate validation split.
+**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit) on an unseeded random sample of 1,500 of each; re-running gives 0.628 against 0.479. Either way it is a 15-point gap, and it is the composition signal available to any model - which is why the k-mer baseline rather than chance is the bar the network has to clear.
 
 ## Results
 
-`figures/roc_comparison.png`. Both models on the same held-out test set, 9,034 sequences touched once.
+`figures/roc_comparison.png`. Both models on the same held-out test set, 9,034 sequences used once.
 
 | Model | Test AUROC | Also measured |
 | --- | --- | --- |
@@ -52,64 +34,60 @@ Evaluation is AUROC on a test set touched once, after all architecture and early
 | **1D CNN** | **0.9662** | best validation AUROC 0.9658 |
 | Fine-tuned DNA language model | - | not yet trained |
 
-**The CNN gains +0.0678 AUROC over the baseline, closing 66.7% of the headroom the baseline left** - error falls from 0.1016 to 0.0338. At this end of the scale the raw difference understates it, which is why the error reduction is quoted alongside.
+The CNN gains +0.0678 AUROC, which understates it at this end of the scale: error falls from 0.1016 to 0.0338, so it closes **66.7% of the headroom the baseline left**.
 
-**Validation 0.9658 against test 0.9662, a difference of 0.0004.** Early stopping selected epoch 22 using validation data alone and the test set agreed almost exactly, so the stopping decision generalised rather than fitting the validation split.
+Validation 0.9658 against test 0.9662 is a difference of 0.0004. Early stopping chose epoch 22 from validation data alone and the test set agreed almost exactly, so the stopping rule generalised rather than fitting the validation split.
 
-**The baseline is confirmed twice.** 0.899 by cross-validation within train and 0.8984 on the held-out test set - two different protocols agreeing to 0.0006.
+The baseline is confirmed twice over - 0.899 by cross-validation inside train and 0.8984 on the held-out test set, two protocols agreeing to 0.0006. Fold scores were 0.896, 0.900, 0.898, 0.899, 0.902, with `StandardScaler` inside the pipeline so each fold's scaling is fitted on its own training portion rather than on the data it is scored against.
 
-Fold scores: 0.896, 0.900, 0.898, 0.899, 0.902. `StratifiedKFold(5, shuffle=True, random_state=0)`, with `StandardScaler` inside the pipeline so that each fold's scaling is fitted on its training portion only and never on the data it is scored against.
-
-**The test split has not been touched.** This figure is cross-validated within the training data; the 9,034 test sequences are reserved for a single evaluation once all architecture and early-stopping decisions are made.
-
-**0.899 was the bar, and the network cleared it.** Close to 90% separability is available from base composition alone, with every trace of positional information discarded: the baseline knows how often each 4-mer occurs and nothing whatever about where it occurs. A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it has learned something positional, which is what makes the motif analysis below worth running.
+A CNN landing at 0.90 would have demonstrated nothing a counting table could not do. At 0.9662 it has learned something positional.
 
 ### How the network was trained
 
-`Conv1d(4, 64, width 15)` + ReLU + MaxPool(4), then `Conv1d(64, 128, width 7)` + ReLU, global max pool, dropout 0.3, linear to one logit. **61,505 parameters.** Kernel width 15 is a biological choice rather than a tuned hyperparameter: real transcription factor motifs are roughly that long.
+`Conv1d(4, 64, width 15)` + ReLU + MaxPool(4), then `Conv1d(64, 128, width 7)` + ReLU, global max pool, dropout 0.3, linear to one logit. **61,505 parameters.** Width 15 is a biological choice rather than a tuned hyperparameter - real transcription factor motifs are roughly that long - and the same filter applies at every position, so a motif learned at base 40 is detected at base 200 without being learned twice.
 
-Adam at 1e-3, `BCEWithLogitsLoss`, batch size 64, early stopping on validation AUROC with patience 5. The validation set is a stratified 10% carved out of the training split - 24,387 train against 2,710 validation - so the test set took part in no decision. Training ran 28 epochs in about 100 seconds on a T4 and stopped at epoch 27, with the best weights from epoch 22 reloaded before evaluation.
+Adam at 1e-3, `BCEWithLogitsLoss`, batch size 64, early stopping on validation AUROC with patience 5. The validation set is a stratified 10% carved out of train, 24,387 against 2,710, so the test set took part in no decision at all. Training ran 28 epochs in about 100 seconds on a T4 and stopped at epoch 27; the weights from epoch 22 were reloaded before evaluation.
 
-Train loss fell from 0.4895 to 0.0300 while validation AUROC flattened after epoch 16, so the model is overfitting by the end and the early stopping is doing real work rather than decorating the loop.
+Train loss fell from 0.4895 to 0.0300 while validation AUROC flattened after epoch 16, so the model overfits by the end and the early stopping is doing real work rather than decorating the loop. The trained weights are committed as `models/best.pt` at 243 KB, which is 61,505 float32 parameters and a little overhead, so the test figure can be reproduced without retraining.
 
 ### One sequence in 36,131 stopped the pipeline
 
-`bioseq.count_kmers` rejects any character outside ACGT. The training split contains no `N` and the original baseline never met one; **the test split contains exactly one sequence with an `N`**, which raised `ValueError` the first time the baseline was scored on test.
+`bioseq.count_kmers` rejects anything outside ACGT. The training split contains no `N`, so the baseline never met one; the test split contains exactly one sequence that does, and scoring it raised `ValueError` the first time the baseline touched test data.
 
-The fix was a local counter that skips the windows containing `N`, matching how `one_hot` already represents `N` as a column of zeros - so both models treat it the same way and the comparison stays fair. Adding `N` to the toolkit's valid alphabet would have been the wrong repair: refusing input it cannot interpret is correct behaviour for a sequence library, and that limitation is documented in bioseq-toolkit rather than patched away.
+I fixed it with a local counter that skips the windows containing `N`, which matches how `one_hot` already represents `N` as a column of zeros - both models then treat it the same way and the comparison stays fair. Adding `N` to the toolkit's alphabet would have been the wrong repair: refusing input it cannot interpret is correct behaviour for a sequence library, so the limitation is documented in bioseq-toolkit rather than patched away because one pipeline found it inconvenient.
 
-## Interpretation
+## What comes next
 
 - Saliency maps: gradient of the output with respect to each input base, for correctly and incorrectly classified sequences.
-- First-layer filters converted to position weight matrices and matched against JASPAR CORE vertebrates using Tomtom (MEME Suite). Significant matches, if any, are reported with their q-values.
-- The TATA-binding protein motif (JASPAR MA0108) is checked explicitly among those matches. The training set is non-TATA promoters by annotation, so a TATA-like filter appearing here would be a finding rather than an artefact of the labels.
-- Which motifs the network recovers is the input to a separate question: whether those same sequence features track inter-individual variability in expression, measured per gene across donors in GTEx. That question is begun in the pilot below, using a known motif (the TATA box) rather than motifs derived from this model; this repository's main line establishes which motifs the model relies on.
+- First-layer filters converted to position weight matrices and matched against JASPAR CORE vertebrates with Tomtom, reporting significant matches with their q-values.
+- The TATA-binding protein motif, JASPAR MA0108, checked explicitly among those matches. The training set is non-TATA promoters by annotation, so a TATA-like filter turning up here would be a finding rather than an artefact of the labels.
+- Whether the motifs the network relies on also track inter-individual variability in expression. That question is begun in the pilot below with a known motif rather than a model-derived one.
 
 ## Expression variability and the TATA box
 
-A pilot analysis carried out alongside this project, and the preliminary work behind my doctoral proposal. Notebook: `notebooks/variability_and_tata.ipynb`. Figure: `figures/mean_variance.png`.
+A pilot carried out alongside this project, and the preliminary work behind my doctoral proposal. Notebook `notebooks/variability_and_tata.ipynb`, figure `figures/mean_variance.png`.
 
 ### Background
 
-Einarsson et al. (2022, eLife 11:e80943) showed that promoter sequence and architecture largely determine expression variability across individuals, using CAGE across 108 lymphoblastoid cell lines from two African populations. In that study, TATA-box presence (TBP binding sites) was the strongest predictive feature of high promoter variability, with high observed/expected CpG ratio the strongest predictor of low variability. The TATA box is also a standard component of strong synthetic promoters - so if both hold, engineering promoters for potency may also be selecting for inconsistency between individuals.
+Einarsson et al. (2022, eLife 11:e80943) found that promoter sequence and architecture largely determine expression variability across individuals, using CAGE across 108 lymphoblastoid cell lines from two African populations. TATA-box presence - TBP binding sites - was the strongest predictive feature of high promoter variability in that study, with high observed/expected CpG ratio the strongest predictor of low variability. The TATA box is also a standard component of strong synthetic promoters, so if both hold, engineering a promoter for potency may also be selecting for inconsistency between the people who receive it.
 
-This tests the first half of that question in an independent setting: a different assay (bulk RNA-seq rather than CAGE), a different tissue, a different population, and seven times the donors. It is not a replication.
+I tested the first half of that in a different setting: bulk RNA-seq rather than CAGE, a different tissue, a different population, and seven times the donors. It is not a replication.
 
 ### Method
 
 GTEx v8, Muscle - Skeletal, **803 donors**, 56,200 genes.
 
-Genes with mean log2(TPM+1) above 1 were retained (13,032). Per-gene variance across donors was corrected for the mean-variance trend by subtracting a running median fitted over 50 equal-count expression bins. The 500 most and 500 least variable autosomal genes by this residual were taken, and 1,000 bp upstream to 500 bp downstream of each transcription start site was extracted from GRCh38, reverse-complemented for genes on the minus strand. Promoters were scanned for the TATAWAWR consensus at -40 to -20 relative to the TSS. Annotation: Ensembl 88, equivalent to GENCODE v26.
+Genes with mean log2(TPM+1) above 1 were kept, leaving 13,032. Per-gene variance across donors was corrected for the mean-variance trend by subtracting a running median fitted over 50 equal-count expression bins. I took the 500 most and 500 least variable autosomal genes by that residual, extracted 1,000 bp upstream to 500 bp downstream of each transcription start site from GRCh38, reverse-complemented the minus-strand genes, and scanned for the TATAWAWR consensus at -40 to -20 relative to the TSS. Annotation is Ensembl 88, equivalent to GENCODE v26.
 
 ### The mean-variance trap
 
-Variance depends on expression level: a gene expressed near zero cannot vary much. Across all 54,038 expressed genes, mean and log-variance correlate at **Spearman rho 0.960** - ranking genes by variance is very nearly the same operation as ranking them by expression. After the `mean > 1` filter this falls to **0.067**. Without the filter the analysis would measure expression level, not variability.
+Variance depends on expression level, because a gene expressed near zero cannot vary much. Across all 54,038 expressed genes, mean and log-variance correlate at **Spearman rho 0.960** - ranking genes by variance is very nearly ranking them by expression. After the `mean > 1` filter that falls to **0.067**. Without the filter this analysis would have measured expression level and called it variability.
 
 ### Reproducibility
 
-Donors were split into two random halves of 401 and 402, the residual variability ranking recomputed independently in each, and the two compared: **Spearman rho = 0.984** across 12,988 shared genes. The ranking is a property of the genes rather than of which donors were sampled.
+I split the donors into two random halves of 401 and 402, recomputed the residual variability ranking independently in each, and compared them: **Spearman rho 0.984** across 12,988 shared genes. The ranking is a property of the genes rather than of which donors happened to be sampled.
 
-This does not establish robustness to anything the two halves share - the same tissue, study and sequencing pipeline, and the same technical covariates. That would need an independent cohort.
+It does not establish robustness to anything the two halves share - the same tissue, study, sequencing pipeline and technical covariates. That would need an independent cohort.
 
 ### Result
 
@@ -120,13 +98,13 @@ This does not establish robustness to anything the two halves share - the same t
 
 **Odds ratio 11.5, Fisher exact p = 3.0e-05, 95% CI 2.8 to 100.9.** A permutation test over 10,000 label shuffles never reproduced the observed 4.0 percentage-point difference (p < 1e-4).
 
-The interval is wide because the counts are small. The defensible claim is an enrichment of **at least about 2.8-fold**, the interval's lower bound, not elevenfold.
+The interval is wide because the counts are small, so the defensible claim is an enrichment of **at least about 2.8-fold** - the interval's lower bound - rather than elevenfold.
 
-A TATAWAWR match occurs in 28 bases of random sequence about 0.26% of the time. Low-variability promoters sit at 0.4%, indistinguishable from chance; high-variability promoters carry roughly seventeen times that.
+A TATAWAWR match turns up in 28 bases of random sequence about 0.26% of the time. Low-variability promoters sit at 0.4%, indistinguishable from chance; high-variability promoters carry roughly seventeen times the chance rate.
 
 ### The enrichment is positional
 
-A functional TATA box sits 25 to 35 bases upstream of the TSS. Repeating the scan at other offsets:
+A functional TATA box sits 25 to 35 bases upstream of the TSS. Repeating the scan elsewhere:
 
 | Window relative to TSS | High | Low |
 | --- | --- | --- |
@@ -135,19 +113,19 @@ A functional TATA box sits 25 to 35 bases upstream of the TSS. Repeating the sca
 | -400 to -380 | 3 | 0 |
 | +200 to +220 | 1 | 1 |
 
-The signal is concentrated where a functional TATA box belongs and falls to background elsewhere. A general difference in sequence composition between the two gene sets would have appeared in every window; it does not.
+The signal sits where a functional TATA box belongs and falls to background everywhere else. A general difference in sequence composition between the two gene sets would have shown up in every window, and it does not.
 
-The scan was first validated on synthetic promoters with a planted effect (40% against 15%), recovering an odds ratio of 4.81 - a method that cannot find a planted signal is not evidence of anything when it finds none.
+I validated the scan first on synthetic promoters with a planted effect, 40% against 15%, recovering an odds ratio of 4.81 - a method that cannot find a planted signal is not evidence of anything when it finds none.
 
-### Limitations, stated plainly
+### Limitations
 
-**Donor state at death.** The most variable genes are dominated by acute-phase and inflammatory genes (SAA1, SAA2, SLPI, MMP3), muscle fibre-type genes (ACTN3, MYL3, CSRP3) and stress-response genes (ANKRD1, CHAC1, PDK4). A substantial part of the measured variability plausibly reflects circumstances of death and ischaemic time rather than stable regulatory differences between individuals. GTEx records both, and incorporating them is the obvious next step.
+**Donor state at death.** The most variable genes are dominated by acute-phase and inflammatory genes (SAA1, SAA2, SLPI, MMP3), muscle fibre-type genes (ACTN3, MYL3, CSRP3) and stress-response genes (ANKRD1, CHAC1, PDK4). A substantial part of this variability plausibly reflects circumstances of death and ischaemic time rather than stable regulatory differences between individuals. GTEx records both, and bringing them in is the obvious next step.
 
 **Sex chromosomes were excluded** from the extremes. Before that, the most variable gene was RPS4Y1 on chromosome Y, whose variance is entirely donor sex.
 
-**Copy number was not controlled.** GSTM1, third in the high-variability list, has a common whole-gene deletion; its variability is copy number rather than promoter activity.
+**Copy number was not controlled.** GSTM1, third in the high-variability list, has a common whole-gene deletion, so its variability is copy number rather than promoter activity.
 
-**One tissue, one cohort, one consensus definition.** The TATAWAWR pattern and the -40 to -20 window are conventional choices, and the result has not been tested against alternatives.
+**One tissue, one cohort, one consensus definition.** TATAWAWR and the -40 to -20 window are conventional choices and I have not tested the result against alternatives.
 
 ## How to run it
 
@@ -157,36 +135,28 @@ conda activate dna-regulatory-cnn
 jupyter lab notebooks/
 ```
 
-**`baseline.ipynb` is self-contained.** It installs `genomic-benchmarks`, downloads
-the dataset itself, then clones `bioseq-toolkit` into the working directory and puts
-it on `sys.path`. Nothing needs to be fetched by hand.
+**`baseline.ipynb` and `cnn.ipynb` are self-contained.** Each installs `genomic-benchmarks`, downloads the dataset, clones `bioseq-toolkit` into the working directory and puts it on `sys.path`. `cnn.ipynb` expects a GPU; on a T4 the training loop takes about 100 seconds.
 
-**`variability_and_tata.ipynb` needs two reference files that are not in this
-repository**, because together they are about 930 MB. Both are Ensembl release 88,
-equivalent to GENCODE v26, which is the annotation GTEx v8 uses: all 13,032
-filtered GTEx gene IDs resolved against it, version suffixes included.
-Put both in `~/Documents/refdata/`, which is the path the notebook expects:
+**`variability_and_tata.ipynb` needs two reference files that are not in this repository**, because together they come to about 930 MB. Both are Ensembl release 88, equivalent to GENCODE v26 and so matching GTEx v8 - all 13,032 filtered GTEx gene IDs resolved against it, version suffixes included. They go in `~/Documents/refdata/`, which is the path the notebook expects:
 
 | File | Size on disk | Ensembl FTP directory (release-88) |
 | --- | --- | --- |
 | `Homo_sapiens.GRCh38.88.gtf.gz` | 46,157,774 bytes | `pub/release-88/gtf/homo_sapiens/` |
 | `Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz` | 881,214,344 bytes | `pub/release-88/fasta/homo_sapiens/dna/` |
 
-Check the genome transferred completely before using it - a truncated download
-fails late and confusingly:
+Check the genome arrived complete before using it, because a truncated download fails late and confusingly:
 
 ```bash
 gzip -t Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz   # silence means intact
 ```
 
-The GTEx expression matrix is downloaded by the notebook from its URL and is not
-stored locally.
+The GTEx expression matrix is downloaded by the notebook from its URL rather than stored here.
 
 ## Status
 
 - [x] Repository, dataset characterisation, k-mer baseline
 - [x] GTEx expression-variability pilot and the TATA-box test
-- [x] One-hot encoding, the 1D CNN, training and evaluation against the baseline
+- [x] One-hot encoding, the 1D CNN, training, and evaluation against the baseline
 - [ ] Saliency and motif matching
 - [ ] Language model comparison
 - [ ] v1.0
