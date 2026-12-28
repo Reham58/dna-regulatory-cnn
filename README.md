@@ -10,19 +10,19 @@ Saliency, motif matching against JASPAR, and the language model comparison are n
 
 | | Train | Test | Total |
 | --- | --- | --- | --- |
-| Promoter (label 1) | 14,742 | 4,915 | 19,657 |
-| Non-promoter (label 0) | 12,355 | 4,119 | 16,474 |
+| Promoter | 14,742 | 4,915 | 19,657 |
+| Non-promoter | 12,355 | 4,119 | 16,474 |
 | **Total** | **27,097** | **9,034** | **36,131** |
 
 All sequences are 251 bp, so nothing needs padding or truncating.
 
-**Label 1 is the promoter class as the data loads here, but I derive that rather than assume it, and so should anyone using this.** Two separate downloads of version 0 during this project produced opposite label-to-class mappings - the integer a class receives is an artefact of how the loader enumerates the class folders. Getting it backwards inverts everything downstream: AUROC reads as 1 - AUROC, attribution points at the wrong class, and the motif analysis credits promoter features to the background, none of it raising an error. Matching class counts against `genomic_benchmarks.data_check.info` does not settle it either, because that identifies which class is larger rather than which integer names it. What is stable is the biology: these are CpG-island promoters and they are GC-rich, so every notebook here measures GC content at load time and asserts the result before anything trains.
+**Which integer names the promoter class is not stable, so I derive it rather than assume it, and so should anyone using this.** The two notebooks here disagree on it - `baseline.ipynb` resolved the promoter class to label 1 and `cnn.ipynb` to label 0 - which is the point rather than a defect. Two separate downloads of version 0 during this project produced opposite label-to-class mappings - the integer a class receives is an artefact of how the loader enumerates the class folders. Getting it backwards inverts everything downstream: AUROC reads as 1 - AUROC, attribution points at the wrong class, and the motif analysis credits promoter features to the background, none of it raising an error. Matching class counts against `genomic_benchmarks.data_check.info` does not settle it either, because that identifies which class is larger rather than which integer names it. What is stable is the biology: these are CpG-island promoters and they are GC-rich, so both promoter notebooks measure GC content at load time and assert the result before anything trains.
 
 **The classes are mildly imbalanced, 54.4% promoter to 45.6%, identically in both splits.** A model that always answers "promoter" scores 54.4% accuracy, which is the floor any accuracy figure has to be read against and the reason everything here is reported as AUROC.
 
 **The file is ordered by class** - one class in full, then the other, with the switch at index 12,355 of the training split. A split that does not shuffle will train and test on different classes, so `shuffle=True` is load-bearing rather than boilerplate.
 
-**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit) on an unseeded random sample of 1,500 of each; re-running gives 0.628 against 0.479. Either way it is a 15-point gap, and it is the composition signal available to any model - which is why the k-mer baseline rather than chance is the bar the network has to clear.
+**Mean GC content is 0.631 in promoters against 0.483 in non-promoters**, measured with `gc_content` from [bioseq-toolkit](https://github.com/Reham58/bioseq-toolkit) on a seeded random sample of 1,500 of each, and 0.617 against 0.480 when measured again in `cnn.ipynb`. Either way the gap is between 14 and 15 points, and it is the composition signal available to any model - which is why the k-mer baseline rather than chance is the bar the network has to clear.
 
 ## Results
 
